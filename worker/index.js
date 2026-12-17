@@ -129,6 +129,10 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
+    // NEW_PARTIES = "off" (a var in the Wrangler config): no landing page and no
+    // new parties, for a deployment that hosts only parties it already has.
+    const closed = env.NEW_PARTIES === 'off';
+    if (closed && (path === '/' || path.startsWith('/api/parties'))) return new Response('Not found', { status: 404 });
     if (path === '/') return html(landing.replaceAll('{{ORIGIN}}', url.origin));
     if (path === '/api/parties' && request.method === 'POST') return createParty(request, env);
     const avail = path.match(/^\/api\/parties\/([^/]+)$/);
