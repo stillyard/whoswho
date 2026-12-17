@@ -24,13 +24,15 @@ const GAP = 70; // vertical room per lantern, so a full sky doesn't pile up
 // flick keeps them racing for a moment, then they settle to their slow drift.
 const MAX_BOOST = 40; // × normal speed
 
-export function createWishesView(root, { onInteract } = {}) {
+export function createWishesView(root, { onInteract, xmas = false } = {}) {
   const layer = h('div', { 'aria-label': 'What guests need in life' });
   root.append(
     h('div.wi-stars', { 'aria-hidden': 'true' }),
     layer,
     h('div', { html: SKYLINE }),
-    h('header.wi-top', h('h1', 'What do you need in life right now?'), h('p', 'Every lantern is somebody here. If you can help, go and say hi.')),
+    xmas
+      ? h('header.wi-top', h('h1', 'What do you wish for in 2027?'), h('p', 'Each lantern is someone’s wish for 2027. If you can help, go and find them.'))
+      : h('header.wi-top', h('h1', 'What do you need in life right now?'), h('p', 'Every lantern is somebody here. If you can help, go and say hi.')),
     h('p.wi-hint', 'Drag the sky up or down to hurry the lanterns along'),
   );
 

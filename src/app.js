@@ -156,6 +156,16 @@ export function createHandler({ db, adminPassword, adminCheck, baseUrl, rootPath
       return json({ guest: publicGuest(guest), token }, 201);
     }],
 
+    // "That's me": a phone without its token (new browser, cleared storage)
+    // picks its own card back up, by id and matching name.
+    ['POST', '/api/guests/:id/claim', false, async (req, p) => {
+      const id = parseId(p.id);
+      const guest = id && db.getGuest(id);
+      const name = String((await readJson(req))?.name || '').trim().toLowerCase();
+      const token = guest && name && guest.name.trim().toLowerCase() === name ? db.tokenOfGuest(id) : null;
+      return token ? json({ guest: publicGuest(guest), token }) : json({ error: 'That name doesn’t match' }, 404);
+    }],
+
     // The phone's own identity: a token handed out once, on join.
     ['GET', '/api/me', false, (req) => {
       const me = db.guestByToken(tokenOf(req));

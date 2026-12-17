@@ -231,3 +231,108 @@ label { display: block; margin: 0 0 8px; font: 700 13px var(--body); letter-spac
   mask-image: linear-gradient(180deg, #000 90%, transparent);
   overscroll-behavior: contain;
 }
+
+/* ---------------------------------------------------- UCLIC Christmas party */
+body.hi.xmas {
+  background:
+    radial-gradient(1200px 500px at 50% -10%, rgba(120, 180, 255, 0.25), transparent 70%),
+    linear-gradient(180deg, #0B1E3F 0%, #12305A 55%, #1A3F6E 100%);
+  background-attachment: fixed;
+}
+body.hi.xmas::before { /* falling snow, behind everything */
+  content: '';
+  position: fixed;
+  inset: -50px 0 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(2px 2px at 20px 30px, #fff 50%, transparent 51%),
+    radial-gradient(3px 3px at 80px 120px, rgba(255,255,255,0.9) 50%, transparent 51%),
+    radial-gradient(2px 2px at 150px 60px, #fff 50%, transparent 51%),
+    radial-gradient(2.5px 2.5px at 230px 160px, rgba(255,255,255,0.8) 50%, transparent 51%),
+    radial-gradient(2px 2px at 300px 20px, #fff 50%, transparent 51%),
+    radial-gradient(3px 3px at 360px 100px, rgba(255,255,255,0.85) 50%, transparent 51%);
+  background-size: 400px 200px;
+  animation: hi-snow 9s linear infinite;
+  opacity: 0.7;
+  z-index: 0;
+}
+@keyframes hi-snow { to { background-position: 40px 200px, -30px 200px, 20px 200px, -40px 200px, 30px 200px, -20px 200px; } }
+@media (prefers-reduced-motion: reduce) { body.hi.xmas::before { animation: none; } }
+body.hi.xmas .ph { position: relative; z-index: 1; }
+.xmas h1 span { color: #FF6B7F; }
+.xmas .lede, .xmas .help { color: #B8CDEB; }
+.xmas label { color: #9FC3EE; }
+.xmas .inp:focus { border-color: #7FE3A8; background: rgba(127, 227, 168, 0.06); }
+.xmas .inp::placeholder { color: #7D97BF; }
+.xmas .mark { color: #fff; }
+.me-costume { font-size: 18px; margin-left: -4px; }
+
+.zones { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.zones button, .costumes button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 64px;
+  padding: 8px 10px;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  text-align: left;
+  transition: transform 0.12s, background 0.2s, border-color 0.2s;
+}
+.zones button:active, .costumes button:active { transform: scale(0.97); }
+.zones button.on, .costumes button.on { border-color: #7FE3A8; background: rgba(127, 227, 168, 0.16); box-shadow: 0 0 0 3px rgba(127, 227, 168, 0.18); }
+.z-emoji, .c-emoji { font-size: 28px; line-height: 1; flex: none; }
+.z-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.z-text b { font: 700 14px/1.15 var(--body); }
+.z-text small { font: 500 11.5px/1.25 var(--body); color: #A9C0E2; }
+.costumes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.costumes button { flex-direction: column; justify-content: center; gap: 4px; min-height: 84px; text-align: center; }
+.costumes small { font: 700 11.5px/1.2 var(--body); color: #D6E4F7; }
+.pick-wrap { position: relative; flex: none; }
+.pick-costume { position: absolute; right: -8px; top: -10px; font-size: 34px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.35)); }
+
+.prompts { display: flex; gap: 8px; margin: 12px -22px 10px; padding: 2px 22px 6px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+.prompts::-webkit-scrollbar { display: none; }
+.prompts button {
+  padding: 9px 13px;
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #E6EEFA;
+  font: 600 13.5px var(--body);
+  white-space: nowrap;
+  flex: none;
+  scroll-snap-align: start;
+}
+.prompts button.on { border-color: #FF6B7F; background: rgba(255, 107, 127, 0.2); color: #fff; }
+.shuffle {
+  align-self: flex-start;
+  margin: 0 0 18px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font: 700 14px var(--body);
+}
+.q-big { margin: 4px 0 10px; font: 800 24px/1.15 var(--display); letter-spacing: -0.02em; text-transform: none; color: #fff; }
+.xmas .go { background: linear-gradient(135deg, #E23B4E, #C21F35); color: #fff; box-shadow: 0 8px 24px rgba(226, 59, 78, 0.35); }
+.xmas .seg button.on { background: #fff; color: #0B1E3F; }
+.xmas .go:disabled { background: #2A4470; color: #8FA6CC; box-shadow: none; }
+/* show a dozen animals first; the rest on request */
+.zoo.short button:nth-child(n+13) { display: none; }
+.more {
+  margin-top: 10px;
+  padding: 10px 16px;
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: transparent;
+  color: #E6EEFA;
+  font: 700 14px var(--body);
+}
+/* keep the join button in reach while scrolling */
+.xmas .go.sticky { position: sticky; bottom: max(14px, env(safe-area-inset-bottom)); z-index: 5; }
+.xmas .pick-preview b { text-transform: none; font-size: 22px; }
+.back .back-me { margin-top: 8px; width: 100%; font-size: 17px; padding: 12px; }

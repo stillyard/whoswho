@@ -19,6 +19,8 @@ export const PALETTE = {
 };
 export const COLORS = Object.keys(PALETTE);
 
+import { COSTUME_IDS } from './village.js';
+
 // Animals from the old 2D avatar set under another name.
 const LEGACY = { bunny: 'rabbit', puppy: 'dog' };
 const LEGACY_BG = { peach: 'orange', lemon: 'yellow', mint: 'mint', sky: 'blue', blue: 'blue', lavender: 'pink', pink: 'pink', coral: 'orange', teal: 'mint', grape: 'blue' };
@@ -35,14 +37,15 @@ function hash(str) {
   return h >>> 0;
 }
 
-/** Whitelist {animal, color}. Old avatars map to the nearest zoo animal. */
+/** Whitelist {animal, color, costume?}. Old avatars map to the nearest zoo animal. */
 export function normalizeAvatar(input) {
   const src = input && typeof input === 'object' ? input : {};
   let animal = LEGACY[src.animal] || src.animal;
   if (!ANIMALS.includes(animal)) animal = ANIMALS[hash(JSON.stringify(src)) % ANIMALS.length];
   let color = COLORS.includes(src.color) ? src.color : LEGACY_BG[src.bg];
   if (!color) color = COLORS[hash(`${animal}:${JSON.stringify(src)}`) % COLORS.length];
-  return { animal, color };
+  const costume = COSTUME_IDS.includes(src.costume) ? src.costume : null;
+  return costume ? { animal, color, costume } : { animal, color };
 }
 
 export function randomAvatar(rng = Math.random) {

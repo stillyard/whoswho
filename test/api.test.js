@@ -2,6 +2,8 @@ import { test, before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../src/node-db.js';
 import { createApp } from '../server.js';
+import { DEFAULT_CITY } from '../public/js/city.js';
+import { ZONES } from '../public/js/village.js';
 
 // Tests never reach the real geocoder: by default it finds nothing.
 const fakeGeocoder = (features = []) => {
@@ -11,8 +13,11 @@ const fakeGeocoder = (features = []) => {
   return f;
 };
 
+// A new party is the Christmas village; most of these tests are about a city
+// (London), so they set it, unless asked for the defaults ({village: true}).
 async function start(opts = {}) {
   const db = openDb(':memory:');
+  if (!opts.village) db.updateSettings({ city: DEFAULT_CITY });
   let port = 0;
   const app = createApp({ db, getPort: () => port, geocodeFetch: fakeGeocoder(), ...opts });
   const server = await new Promise((r) => {
@@ -115,7 +120,7 @@ describe('API (open admin)', () => {
 
     const pub = (await s.call('GET', '/api/secrets')).json;
     assert.equal(pub.length, 3);
-    for (const x of pub) assert.deepEqual(Object.keys(x).sort(), ['aboutId', 'by', 'createdAt', 'id', 'text', 'vibe']);
+    for (const x of pub) assert.deepEqual(Object.keys(x).sort(), ['aboutId', 'by', 'createdAt', 'id', 'prompt', 'text', 'vibe']);
     const admin = (await s.call('GET', '/api/admin/secrets')).json;
     assert.equal(admin[1].authorName, 'Ana');
     assert.equal(admin[1].aboutName, 'Ben');
@@ -136,6 +141,16 @@ describe('API (open admin)', () => {
     assert.equal((await s.call('GET', '/api/guests')).json.find((g) => g.id === guest.id).need, 'a tennis partner');
     assert.equal((await s.call('PUT', '/api/me', { need: 'x' }, { 'x-guest-token': token })).status, 400);
     assert.equal((await s.call('PUT', '/api/me', { need: 'no token here' })).status, 401);
+  });
+
+  test('claim: a phone picks its card back up with the matching name', async () => {
+    const { token, guest } = (await s.call('POST', '/api/guests', { name: 'Sarah Jones' })).json;
+    const r = await s.call('POST', `/api/guests/${guest.id}/claim`, { name: ' sarah jones ' });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.token, token);
+    assert.equal(r.json.guest.id, guest.id);
+    assert.equal((await s.call('POST', `/api/guests/${guest.id}/claim`, { name: 'Sarah' })).status, 404);
+    assert.equal((await s.call('POST', '/api/guests/99999/claim', { name: 'Sarah Jones' })).status, 404);
   });
 
   test('validation errors are 400s', async () => {
@@ -173,7 +188,7 @@ describe('API (open admin)', () => {
     const r = await s.call('PUT', '/api/settings', { rotateSeconds: 7, views: ['wishes', 'map', 'bogus'], title: 'Party' });
     assert.deepEqual(r.json, { title: 'Party', rotateSeconds: 7, views: ['map', 'wishes'], city: def.json.city });
     assert.deepEqual((await s.call('GET', '/api/settings')).json, r.json);
-    assert.equal(def.json.city.name, 'London'); // parties from before cities are in London
+    assert.equal(def.json.city.name, 'London');
   });
 
   test('postcode check, info and QR', async () => {
@@ -265,7 +280,7 @@ test('backup and restore move the whole party, phones included', async () => {
     assert.equal(backup.format, 'whoswho-backup');
     await b.call('POST', '/api/guests', { name: 'Overwritten' });
     const r = await b.call('PUT', '/api/admin/backup', backup);
-    assert.deepEqual(r.json, { guests: 1, secrets: 1, wishes: 1, settings: 1 });
+    assert.deepEqual(r.json, { guests: 1, secrets: 1, wishes: 1, settings: 2 });
     assert.deepEqual((await b.call('GET', '/api/guests')).json, (await a.call('GET', '/api/guests')).json);
     assert.equal((await b.call('GET', '/api/secrets')).json[0].text, 'juggles oranges');
     assert.equal((await b.call('GET', '/api/settings')).json.title, 'Moved party');
@@ -377,7 +392,7 @@ describe('a party in another city', () => {
     assert.deepEqual(r.json.city, BERLIN);
     assert.equal((await s.call('PUT', '/api/settings', { city: { name: 'Nowhere' } })).json.field, 'city');
     assert.equal((await s.call('PUT', '/api/settings', { city: { name: 'X', lat: 99, lng: 0 } })).status, 400);
-    assert.match((await s.call('GET', '/hi')).text, /3D map of Berlin/);
+    assert.match((await s.call('GET', '/hi')).text, /<title>Join /); // the phone page no longer names the city
   });
 
   test('guests are placed by neighbourhood, near the city, never at their street', async () => {
@@ -433,4 +448,32 @@ test('in London, postcodes stay offline and neighbourhood names are looked up', 
   assert.equal(pk.area, 'Peckham');
   assert.equal(pk.outcode, null);
   assert.equal(geo.calls.length, 1);
+});
+
+test('a new party is the UCLIC Christmas village: guests pick a spot, a costume and a question', async (t) => {
+  const geo = fakeGeocoder();
+  const s = await start({ adminPassword: '', geocodeFetch: geo, village: true });
+  t.after(() => s.stop());
+  const set = (await s.call('GET', '/api/settings')).json;
+  assert.equal(set.title, 'UCLIC Christmas Party');
+  assert.equal(set.city.name, 'Winter Wonderland');
+  const rink = ZONES.find((z) => z.id === 'rink');
+  const r = await s.call('POST', '/api/guests', { name: 'Eve', postcode: 'rink', avatar: { animal: 'penguin', color: 'blue', costume: 'santa' } });
+  assert.equal(r.status, 201);
+  const g = r.json.guest;
+  assert.equal(g.area, rink.name);
+  assert.deepEqual(g.avatar, { animal: 'penguin', color: 'blue', costume: 'santa' });
+  assert.ok(Math.abs(g.lat - rink.lat) < 0.01 && Math.abs(g.lng - rink.lng) < 0.02, 'lands at the rink');
+  assert.equal(geo.calls.length, 0, 'nothing is looked up');
+  // a made-up costume is dropped; a spot that isn't in the village lands nowhere
+  const odd = (await s.call('POST', '/api/guests', { name: 'Pat', postcode: 'Peckham', avatar: { animal: 'fox', color: 'pink', costume: 'bikini' } })).json.guest;
+  assert.equal(odd.lat, null);
+  assert.equal(odd.avatar.costume, undefined);
+  // answers remember their question; unknown questions are dropped
+  const auth = { 'x-guest-token': r.json.token };
+  const a = await s.call('POST', '/api/secrets', { text: 'learn to ski', prompt: 'resolution' }, auth);
+  assert.equal(a.json.prompt, 'resolution');
+  const b = await s.call('POST', '/api/secrets', { text: 'nothing much', prompt: 'nope' }, auth);
+  assert.equal(b.json.prompt, null);
+  assert.equal((await s.call('GET', '/api/place?q=cocoa')).json.area, 'Hot Chocolate Hut');
 });

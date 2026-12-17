@@ -5,19 +5,35 @@
 import { h } from '../dom.js';
 import { STAGE, PORTRAIT } from '../stage.js';
 import { VIBES, groups, forecast, dominant } from '../weather.js';
+import { PROMPTS, promptOf } from '../village.js';
 
 const MAX_CLOUDS = 35; // in the sky at once; older ones still count in the legend
 const FOCUS_MS = 9000; // each fun thing's turn at the front
 const HOLD_MS = 15000; // after someone taps a cloud, or a new one arrives
 const FLIP_PX = 170; // drag the card this far (stage px), or fling it, to flip
 
-export function createCloudView(root, { geo, scale, onInteract }) {
+// The Christmas party: answers are grouped by the question they answer,
+// with real counts, instead of by a guessed mood.
+const QCOLORS = ['#D7263D', '#1E7A4C', '#2E86DE', '#F4C430', '#8E44AD', '#E67E22', '#16A085', '#C0392B', '#5D6D7E', '#FF7AA8', '#3FD3A0'];
+const QSKY = ['#9DB6E3', '#EEF3FB'];
+function byQuestion(secrets) {
+  const map = new Map();
+  for (const s of secrets) {
+    const p = promptOf(s.prompt);
+    const key = p ? p.id : 'other';
+    if (!map.has(key)) map.set(key, { key, label: p ? p.short : 'Other', color: QCOLORS[Math.max(0, PROMPTS.indexOf(p)) % QCOLORS.length], members: [] });
+    map.get(key).members.push(s.id);
+  }
+  return [...map.values()].map((g) => ({ ...g, count: g.members.length })).sort((a, b) => b.count - a.count);
+}
+
+export function createCloudView(root, { geo, scale, onInteract, xmas = false }) {
   const canvas = h('canvas', { width: STAGE.w, height: STAGE.h, 'aria-label': '3D sky of clouds, one per fun thing guests said, each with weather that matches its words' });
   const toast = h('div.cw-toast.off', { role: 'status' });
   const spotQ = h('q');
   const spotChip = h('span');
   const spot = h('section.cw-spot.off', { 'aria-live': 'polite' }, spotQ, h('p', '— someone in this room ', spotChip));
-  const hint = h('p.cw-hint', 'Swipe the card for the next one · tap any cloud to read it');
+  const hint = h('p.cw-hint', xmas ? 'Every cloud is an answer from someone in this room' : 'Swipe the card for the next one · tap any cloud to read it');
   const forecastEl = h('p');
   const chips = h('div.cw-chips');
   const countEl = h('b', '0');
@@ -26,7 +42,7 @@ export function createCloudView(root, { geo, scale, onInteract }) {
     h('header.cw-top',
       h('div.paper-plate.cw-plate', h('h1', 'The Cloud'), forecastEl, chips),
       h('div.mz-stats',
-        h('div.paper-stat', countEl, h('span', 'fun things')),
+        h('div.paper-stat', countEl, h('span', xmas ? 'answers' : 'fun things')),
         h('div.paper-stat', h('b', '0'), h('span', 'names shown'))),
     ),
   );
@@ -64,8 +80,14 @@ export function createCloudView(root, { geo, scale, onInteract }) {
     spotQ.textContent = c.t;
     // shorter words get bigger type
     spot.dataset.len = c.t.length > 90 ? 'long' : c.t.length > 45 ? 'mid' : 'short';
-    spotChip.textContent = `${v.weather} · ${v.name}`;
-    spotChip.style.background = v.cloud;
+    if (xmas) {
+      const p = promptOf(c.prompt);
+      spotChip.textContent = p ? p.short : 'Answer';
+      spotChip.style.background = '#EEF3FB';
+    } else {
+      spotChip.textContent = `${v.weather} · ${v.name}`;
+      spotChip.style.background = v.cloud;
+    }
   }
 
   // from: -1/1 slides the card in from that side (a flip); otherwise it drops in
@@ -177,12 +199,20 @@ export function createCloudView(root, { geo, scale, onInteract }) {
   }, { passive: false });
 
   function render() {
-    const sky = (VIBES[dominant(all)] || VIBES.mist).sky;
-    root.style.background = `linear-gradient(180deg, ${sky[0]} 0%, ${sky[1]} 70%, #F6E7D2 100%)`;
-    forecastEl.textContent = forecast(all);
+    const sky = xmas ? QSKY : (VIBES[dominant(all)] || VIBES.mist).sky;
+    root.style.background = xmas
+      ? `linear-gradient(180deg, ${sky[0]} 0%, ${sky[1]} 75%, #FFFFFF 100%)`
+      : `linear-gradient(180deg, ${sky[0]} 0%, ${sky[1]} 70%, #F6E7D2 100%)`;
+    if (xmas) {
+      const people = new Set(all.map((s) => s.aboutId)).size;
+      const top = byQuestion(all)[0];
+      forecastEl.textContent = all.length
+        ? `${all.length} ${all.length === 1 ? 'answer' : 'answers'} from ${people} ${people === 1 ? 'person' : 'people'}${top && top.key !== 'other' ? `. Most answered: ${top.label.toLowerCase()}` : ''}`
+        : 'No answers yet. Scan the code to add yours.';
+    } else forecastEl.textContent = forecast(all);
     countEl.textContent = all.length;
     chips.replaceChildren(
-      ...groups(all, 'vibe').map((g) => h('span.cw-chip', h('i', { style: { background: g.color } }), g.label, ' ', h('b', g.count))),
+      ...(xmas ? byQuestion(all) : groups(all, 'vibe')).map((g) => h('span.cw-chip', h('i', { style: { background: g.color } }), g.label, ' ', h('b', g.count))),
     );
     renderSpot();
     if (engine) {
@@ -201,7 +231,7 @@ export function createCloudView(root, { geo, scale, onInteract }) {
 
     update({ secrets }) {
       all = secrets;
-      clouds = secrets.slice(-MAX_CLOUDS).map((s) => ({ id: `s${s.id}`, t: s.text, by: s.by, vibe: s.vibe }));
+      clouds = secrets.slice(-MAX_CLOUDS).map((s) => ({ id: `s${s.id}`, t: s.text, by: s.by, vibe: s.vibe, prompt: s.prompt }));
       if (spotId && !clouds.some((c) => c.id === spotId)) spotId = null;
       if (!spotId && clouds.length) spotId = clouds[clouds.length - 1].id;
       render();
@@ -211,7 +241,9 @@ export function createCloudView(root, { geo, scale, onInteract }) {
     highlight(secret) {
       if (!secret) return;
       const v = VIBES[secret.vibe] || VIBES.mist;
-      toast.textContent = `Something fun just floated in: ${v.weather} · ${v.name}`;
+      toast.textContent = xmas
+        ? `New answer: ${promptOf(secret.prompt)?.short.toLowerCase() || 'just in'}`
+        : `Something fun just floated in: ${v.weather} · ${v.name}`;
       toast.classList.remove('off');
       clearTimeout(toastT);
       toastT = setTimeout(() => toast.classList.add('off'), 4000);

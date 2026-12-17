@@ -500,6 +500,107 @@
   // unsynchronised loop; WWLife's director sends it visiting and dancing.
   var ACTS = { dance: 3.2, rock: 3, nap: 8, flip: 1.4, look: 3, zoom: 3.6 };
   var IDLE = ['dance', 'rock', 'nap', 'flip', 'look', 'zoom', 'rock', 'look'];
+  // Christmas costumes, worn on the head (a.head, radius 0.5 at its origin) or
+  // the body (a.ch; the body is a ball around y -0.62). Ids: public/js/village.js.
+  Z3.costume = function (T, a, id, env) {
+    var M = function (c, o) {
+      o = o || {};
+      var m = new T.MeshPhysicalMaterial({ color: new T.Color(c), roughness: o.gloss ? 0.2 : 0.7, clearcoat: o.gloss ? 1 : 0.2, metalness: o.metal || 0, emissive: new T.Color(o.glow || 0x000000), emissiveIntensity: o.glow ? (o.glowI || 0.8) : 0 });
+      if (env) { m.envMap = env; m.envMapIntensity = o.gloss ? 0.8 : 0.2; }
+      return m;
+    };
+    var mk = function (par, geo, c, x, y, z, o) { var m = new T.Mesh(geo, M(c, o)); m.position.set(x || 0, y || 0, z || 0); m.castShadow = true; par.add(m); return m; };
+    var S = function (r) { return new T.SphereGeometry(r, 16, 12); };
+    var hat = new T.Group(); a.head.add(hat);
+    var RED = '#D7263D', WHITE = '#FFFFFF', GREEN = '#1E8A4C', GOLD = '#F4C430';
+    var pointy = function (c, brim, tip, h, bell) { // santa / elf hats, flopping over to one side
+      hat.position.set(0, 0.36, -0.02); hat.rotation.z = -0.25; hat.rotation.x = -0.12;
+      mk(hat, new T.ConeGeometry(0.36, h, 24), c, 0, h / 2, 0);
+      var b = mk(hat, new T.TorusGeometry(0.34, 0.08, 10, 28), brim, 0, 0.02, 0); b.rotation.x = Math.PI / 2;
+      mk(hat, S(bell ? 0.07 : 0.1), tip, 0.02, h + 0.02, 0, bell ? { metal: 0.6, gloss: true } : null);
+    };
+    switch (id) {
+      case 'santa': pointy(RED, WHITE, WHITE, 0.62); break;
+      case 'elf': pointy(GREEN, RED, GOLD, 0.8, true); break;
+      case 'antlers':
+        [-1, 1].forEach(function (m) {
+          var g = new T.Group(); g.position.set(m * 0.2, 0.38, -0.05); g.rotation.z = -m * 0.35; a.head.add(g);
+          mk(g, new T.CylinderGeometry(0.03, 0.04, 0.5, 6), '#B07A4A', 0, 0.25, 0);
+          [[0.12, 0.6, 0.22], [-0.1, 0.5, 0.32]].forEach(function (b) { var t = mk(g, new T.CylinderGeometry(0.022, 0.03, b[2], 6), '#B07A4A', b[0] * 0.5, b[1] - 0.12, 0); t.rotation.z = -b[0] * 6; });
+        });
+        mk(a.head, S(0.075), '#FF2A2A', 0, -0.05, 0.53, { glow: '#FF2A2A', glowI: 1.2, gloss: true });
+        break;
+      case 'scarf': {
+        var sc = new T.Group(); sc.position.y = -0.42; a.ch.add(sc);
+        for (var k = 0; k < 6; k++) { var r = mk(sc, new T.TorusGeometry(0.27, 0.075, 8, 24, Math.PI * 2 / 6 + 0.02), k % 2 ? WHITE : RED, 0, 0, 0); r.rotation.x = Math.PI / 2; r.rotation.z = k * Math.PI * 2 / 6; }
+        mk(sc, new T.BoxGeometry(0.12, 0.32, 0.05), RED, 0.14, -0.16, 0.26).rotation.z = 0.15;
+        hat.position.set(0, 0.3, -0.02);
+        var beanie = mk(hat, new T.SphereGeometry(0.4, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), '#2E86DE', 0, 0, 0);
+        var band = mk(hat, new T.TorusGeometry(0.39, 0.06, 8, 28), WHITE, 0, 0.02, 0); band.rotation.x = Math.PI / 2;
+        mk(hat, S(0.12), WHITE, 0, 0.42, 0);
+        break;
+      }
+      case 'crown': {
+        hat.position.set(0, 0.38, -0.02); hat.rotation.z = 0.12;
+        mk(hat, new T.CylinderGeometry(0.33, 0.33, 0.14, 24, 1, true), '#FFD84D', 0, 0.07, 0).material.side = T.DoubleSide;
+        for (var j = 0; j < 8; j++) { var an = j / 8 * Math.PI * 2; var c = mk(hat, new T.ConeGeometry(0.08, 0.14, 4), '#FFD84D', Math.cos(an) * 0.32, 0.2, Math.sin(an) * 0.32); c.rotation.y = -an; }
+        break;
+      }
+      case 'halo': {
+        var ring = mk(a.head, new T.TorusGeometry(0.28, 0.035, 10, 32), GOLD, 0, 0.78, -0.05, { glow: '#FFD84D', glowI: 1.4, metal: 0.4 }); ring.rotation.x = Math.PI / 2;
+        [-1, 1].forEach(function (m) { var w = mk(a.ch, S(0.26), WHITE, m * 0.3, -0.5, -0.3, { gloss: true }); w.scale.set(0.5, 1, 0.18); w.rotation.z = m * 0.5; w.rotation.y = m * 0.5; });
+        break;
+      }
+      case 'star': {
+        var st = new T.Group(); st.position.set(0, 0.92, 0); a.head.add(st);
+        mk(a.head, new T.CylinderGeometry(0.02, 0.02, 0.4, 6), GOLD, 0, 0.62, 0, { metal: 0.5 });
+        var o1 = mk(st, new T.OctahedronGeometry(0.2, 0), GOLD, 0, 0, 0, { glow: '#FFC93C', glowI: 1.5, metal: 0.3 }); o1.scale.set(1, 1, 0.35);
+        var o2 = mk(st, new T.OctahedronGeometry(0.15, 0), GOLD, 0, 0, 0, { glow: '#FFC93C', glowI: 1.5, metal: 0.3 }); o2.scale.set(1, 1, 0.35); o2.rotation.z = Math.PI / 4;
+        break;
+      }
+      case 'pudding': {
+        hat.position.set(0, 0.34, -0.02);
+        mk(hat, new T.SphereGeometry(0.34, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), '#5C3317', 0, 0, 0);
+        var ice = mk(hat, new T.SphereGeometry(0.35, 20, 8, 0, Math.PI * 2, 0, Math.PI / 4.5), '#FFF8E7', 0, 0.005, 0);
+        [-1, 1].forEach(function (m) { var l = mk(hat, S(0.1), GREEN, m * 0.09, 0.36, 0); l.scale.set(1, 0.25, 0.5); l.rotation.y = m * 0.6; });
+        [[0, 0.38, 0.05], [-0.04, 0.37, -0.04], [0.05, 0.37, -0.03]].forEach(function (p) { mk(hat, S(0.04), RED, p[0], p[1], p[2], { gloss: true }); });
+        for (var d = 0; d < 7; d++) { var aa = d * 2.4; mk(hat, S(0.025), '#2A1408', Math.cos(aa) * 0.24, 0.12 + (d % 3) * 0.04, Math.sin(aa) * 0.24); }
+        break;
+      }
+      case 'earmuffs': {
+        var arc = mk(a.head, new T.TorusGeometry(0.5, 0.035, 8, 24, Math.PI), '#E8E8F0', 0, 0.02, 0, { metal: 0.5 });
+        [-1, 1].forEach(function (m) { mk(a.head, S(0.17), '#FF9AC1', m * 0.5, 0.0, 0); });
+        break;
+      }
+      case 'tophat': {
+        hat.position.set(0, 0.4, -0.02); hat.rotation.z = -0.15;
+        mk(hat, new T.CylinderGeometry(0.4, 0.4, 0.04, 24), '#1A1A1A', 0, 0.02, 0);
+        mk(hat, new T.CylinderGeometry(0.26, 0.26, 0.42, 24), '#1A1A1A', 0, 0.23, 0);
+        mk(hat, new T.CylinderGeometry(0.265, 0.265, 0.08, 24), RED, 0, 0.1, 0);
+        var hl = mk(hat, S(0.06), GREEN, 0.2, 0.14, 0.12); hl.scale.set(1, 0.4, 0.6);
+        mk(hat, S(0.03), RED, 0.24, 0.17, 0.16, { gloss: true });
+        break;
+      }
+      case 'mistletoe': {
+        var hb = mk(a.head, new T.TorusGeometry(0.47, 0.03, 8, 24, Math.PI), GREEN, 0, 0.02, -0.06); hb.rotation.y = 0.1;
+        [-0.2, 0, 0.2].forEach(function (x, i) {
+          var g2 = new T.Group(); g2.position.set(x, 0.48 - Math.abs(x) * 0.4, 0); a.head.add(g2);
+          [-1, 1].forEach(function (m) { var lf = mk(g2, S(0.11), '#2D9B57', m * 0.09, 0.02, 0); lf.scale.set(1, 0.35, 0.5); lf.rotation.z = m * 0.4; });
+          mk(g2, S(0.045), RED, 0, 0.06, 0.03, { gloss: true }); if (i === 1) mk(g2, S(0.045), RED, 0.05, 0.05, -0.02, { gloss: true });
+        });
+        break;
+      }
+      case 'jumper': {
+        var jp = mk(a.ch, S(1), RED, 0, -0.62, -0.02); jp.scale.set(0.36, 0.32, 0.33);
+        [-0.1, 0.1].forEach(function (dy) { var k2 = Math.sqrt(1 - (dy / 0.32) * (dy / 0.32)); var b2 = mk(a.ch, S(1), WHITE, 0, -0.62 + dy, -0.02); b2.scale.set(0.365 * k2, 0.03, 0.335 * k2); });
+        var tr = mk(a.ch, new T.ConeGeometry(0.07, 0.14, 4), GREEN, 0, -0.63, 0.32); tr.rotation.x = 0.3;
+        mk(a.ch, S(0.025), GOLD, 0, -0.55, 0.33, { glow: GOLD, glowI: 1 });
+        var nk = mk(a.ch, new T.TorusGeometry(0.2, 0.05, 8, 24), GREEN, 0, -0.36, 0); nk.rotation.x = Math.PI / 2;
+        break;
+      }
+    }
+  };
+
   Z3.marker = function (ctx, g, i, at, color, opts) {
     opts = opts || {};
     var T = ctx.T;
@@ -509,6 +610,7 @@
     var tok = new T.Mesh(new T.CylinderGeometry(0.5, 0.56, 0.1, 40), tokM); tok.position.y = 0.05; tok.castShadow = true; tok.receiveShadow = true; grp.add(tok);
     var ring = new T.Mesh(new T.RingGeometry(0.62, 0.74, 40), new T.MeshBasicMaterial({ color: new T.Color(color), transparent: true, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; grp.add(ring);
     var a = Z3.build(T, g.animal, ctx.env);
+    if (g.costume) Z3.costume(T, a, g.costume, ctx.env);
     var hold = new T.Group(); hold.add(a.root); grp.add(hold);
     var puffM = new T.MeshBasicMaterial({ color: 0xFFFDF8, transparent: true, opacity: 0, depthWrite: false });
     var puffs = []; for (var k = 0; k < 7; k++) { var p = new T.Mesh(new T.SphereGeometry(0.09, 10, 8), puffM); p.visible = false; grp.add(p); puffs.push({ m: p, a: k / 7 * Math.PI * 2 }); }

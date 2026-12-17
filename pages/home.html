@@ -5,10 +5,10 @@
   <meta name="whoswho-root" content="{{ROOT}}">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{TITLE}}</title>
-  <meta name="description" content="You're invited! Scan, pick a spirit animal and pop up on a 3D map of {{CITY}} with everyone else.">
+  <meta name="description" content="You're invited! Scan, pick an animal and a costume, and pop up on the big screen with everyone else.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="{{TITLE}}">
-  <meta property="og:description" content="You're invited! Scan, pick a spirit animal and pop up on a 3D map of {{CITY}} with everyone else.">
+  <meta property="og:description" content="You're invited! Scan, pick an animal and a costume, and pop up on the big screen with everyone else.">
   <meta property="og:site_name" content="Who's here?">
   <meta property="og:url" content="{{HOME_URL}}">
   <meta property="og:image" content="{{ORIGIN}}/img/og-zoo.jpg">
@@ -25,6 +25,7 @@
   <script src="/js/3d/ww-zoo.js"></script>
   <script src="/js/3d/ww-zoo3d.js"></script>
   <script src="/js/3d/ww-life.js"></script>
+  <script src="/js/3d/ww-xmas.js"></script>
   <script src="/js/3d/ww-cloud.js"></script>
 </head>
 <body class="home">
@@ -35,7 +36,7 @@
     <section class="view view-splash" id="view-splash" data-view="splash">
       <div class="splash-inner">
         <p class="splash-kicker" id="splash-title">Who's here?</p>
-        <h2>The zoo opens when<br>the first guest arrives.</h2>
+        <h2 id="splash-msg">The zoo opens when<br>the first guest arrives.</h2>
         <img class="splash-qr" src="{{ROOT}}/api/qr.svg" alt="QR code to the registration page">
         <p>Scan to join &rarr; <span class="hi-url"></span></p>
       </div>
@@ -49,6 +50,7 @@
     </aside>
     <div class="paused-badge" id="paused" hidden>Paused</div>
     <div class="toasts" id="toasts" aria-live="polite"></div>
+    <footer class="credit">Built on <b>whoswho</b> by <b>Aleksandar Abu Samra</b> · github.com/aaleksandar/whoswho</footer>
   </div>
 
   <script type="module" src="/js/home.js"></script>

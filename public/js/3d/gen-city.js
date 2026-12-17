@@ -70,3 +70,26 @@ export function genCity(city) {
   });
   return { boroughs, thames: null, generic: true };
 }
+
+/**
+ * The Christmas village: one snowy paper district per zone (public/js/village.js),
+ * as Voronoi cells around the zones, inside a round, slightly wobbly island.
+ * Same shape as genCity, plus {village: true}.
+ */
+export function genVillage(zones) {
+  const outline = [];
+  for (let k = 0; k < 64; k++) {
+    const a = (k / 64) * Math.PI * 2, r = 19 + Math.sin(a * 3) * 0.8 + Math.cos(a * 5) * 0.5;
+    outline.push([Math.cos(a) * r, Math.sin(a) * r * 0.92]);
+  }
+  const seeds = zones.map((z) => [z.x, z.y]);
+  const boroughs = [];
+  seeds.forEach((s, i) => {
+    const poly = seeds.reduce((p, t, j) => (j === i || p.length < 3 ? p : clip(p, s, t)), outline);
+    if (poly.length < 3) return;
+    const ring = poly.map((p) => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]);
+    ring.push(ring[0]);
+    boroughs.push({ n: zones[i].name, r: [ring] });
+  });
+  return { boroughs, thames: null, generic: true, village: true };
+}

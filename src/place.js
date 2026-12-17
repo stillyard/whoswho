@@ -11,6 +11,7 @@
 
 import { parsePostcode, lookupOutcode } from './postcode.js';
 import { isLondon, distanceKm, CITY_RADIUS_KM } from '../public/js/city.js';
+import { isVillage, findZone } from '../public/js/village.js';
 
 const PHOTON = 'https://photon.komoot.io/api/';
 const TIMEOUT_MS = 4000;
@@ -71,6 +72,11 @@ export async function locate(raw, city, fetchFn) {
   const empty = { postcode: null, area: null, lat: null, lng: null, key: null, known: false };
   const typed = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, MAX_TYPED) : '';
   if (!typed) return empty;
+  // The Christmas village: guests pick a spot, nothing is looked up.
+  if (isVillage(city)) {
+    const z = findZone(typed);
+    return z ? { postcode: z.id, area: z.name, lat: z.lat, lng: z.lng, key: z.id, known: true } : { ...empty, postcode: typed };
+  }
   if (isLondon(city)) {
     const parsed = parsePostcode(typed);
     if (parsed) {

@@ -4,16 +4,17 @@
 import { normalizeAvatar } from '../public/js/animals.js';
 import { classify } from '../public/js/weather.js';
 import { resolveLocation, jitter, parsePostcode, lookupOutcode } from './postcode.js';
-import { DEFAULT_CITY, cleanCity } from '../public/js/city.js';
+import { cleanCity } from '../public/js/city.js';
+import { VILLAGE, promptOf } from '../public/js/village.js';
 
 export const LIMITS = { name: 40, need: 140, secret: 140 };
 export const VIEW_IDS = ['map', 'cloud', 'wishes'];
 
 export const DEFAULT_SETTINGS = Object.freeze({
-  title: "Who's here?",
+  title: 'UCLIC Christmas Party',
   rotateSeconds: 40,
   views: VIEW_IDS,
-  city: DEFAULT_CITY,
+  city: VILLAGE,
 });
 
 const MIGRATIONS = [
@@ -59,6 +60,8 @@ const MIGRATIONS = [
    CREATE INDEX wishes_guest ON wishes(guest_id);
    INSERT INTO wishes (guest_id, text, created_at)
      SELECT id, need, COALESCE(updated_at, created_at) FROM guests WHERE need IS NOT NULL AND need != '';`,
+  // v6: which party question a fun thing answers (see public/js/village.js)
+  `ALTER TABLE secrets ADD COLUMN prompt TEXT;`,
 ];
 
 export class ValidationError extends Error {
@@ -110,7 +113,7 @@ export function publicGuest(g) {
 
 const rowToWish = (r) => ({ id: r.id, guestId: r.guest_id, text: r.text, createdAt: r.created_at });
 
-const rowToSecret = (r) => ({ id: r.id, text: r.text, vibe: r.vibe, by: r.by, aboutId: r.about_id, createdAt: r.created_at });
+const rowToSecret = (r) => ({ id: r.id, text: r.text, vibe: r.vibe, by: r.by, aboutId: r.about_id, prompt: r.prompt ?? null, createdAt: r.created_at });
 
 // A phone's identity: 18 random bytes, base64url (24 characters).
 const newToken = () => {
@@ -121,7 +124,7 @@ const newToken = () => {
 // Columns a backup carries, per table (see exportAll / importAll).
 const TABLES = {
   guests: ['id', 'name', 'avatar', 'vibes', 'need', 'postcode', 'area', 'lat', 'lng', 'created_at', 'updated_at', 'about', 'token', 'life', 'story'],
-  secrets: ['id', 'text', 'about_id', 'author_id', 'by', 'vibe', 'created_at'],
+  secrets: ['id', 'text', 'about_id', 'author_id', 'by', 'vibe', 'prompt', 'created_at'],
   wishes: ['id', 'guest_id', 'text', 'created_at'],
   settings: ['key', 'value'],
 };
@@ -164,7 +167,7 @@ export function createStore(db) {
          JOIN guests a ON a.id = s.about_id LEFT JOIN guests w ON w.id = s.author_id ORDER BY s.id`,
     ),
     secretGet: db.prepare('SELECT * FROM secrets WHERE id = ?'),
-    secretInsert: db.prepare('INSERT INTO secrets (text, about_id, author_id, by, vibe) VALUES (?, ?, ?, ?, ?)'),
+    secretInsert: db.prepare('INSERT INTO secrets (text, about_id, author_id, by, vibe, prompt) VALUES (?, ?, ?, ?, ?, ?)'),
     secretDel: db.prepare('DELETE FROM secrets WHERE id = ?'),
     secretsDelAll: db.prepare('DELETE FROM secrets'),
     settingsAll: db.prepare('SELECT key, value FROM settings'),
@@ -203,6 +206,9 @@ export function createStore(db) {
       const r = q.get.get(id);
       return r ? rowToGuest(r) : null;
     },
+
+    /** The phone identity of a guest, to hand back to someone re-opening the party on a new address. */
+    tokenOfGuest: (id) => db.prepare('SELECT token FROM guests WHERE id = ?').get(id)?.token || null,
 
     guestByToken: (token) => {
       const r = typeof token === 'string' && token ? q.byToken.get(token) : null;
@@ -284,14 +290,15 @@ export function createStore(db) {
       const aboutId = src.about === 'me' || src.about == null ? me.id : Number(src.about);
       if (!Number.isInteger(aboutId) || !q.get.get(aboutId)) throw new ValidationError('That person isn’t here (any more)', 'about');
       const by = aboutId === me.id ? 'self' : 'friend';
-      const { lastInsertRowid } = q.secretInsert.run(text, aboutId, me.id, by, classify(text));
+      const prompt = promptOf(src.prompt)?.id ?? null;
+      const { lastInsertRowid } = q.secretInsert.run(text, aboutId, me.id, by, classify(text), prompt);
       return rowToSecret(q.secretGet.get(Number(lastInsertRowid)));
     },
 
     /** For seeding and tests: add a secret without a phone token. */
-    addSecret({ text, aboutId, by = 'friend', authorId = null }) {
+    addSecret({ text, aboutId, by = 'friend', authorId = null, prompt = null }) {
       const clean = cleanText(text, LIMITS.secret);
-      const { lastInsertRowid } = q.secretInsert.run(clean, aboutId, authorId, by, classify(clean));
+      const { lastInsertRowid } = q.secretInsert.run(clean, aboutId, authorId, by, classify(clean), promptOf(prompt)?.id ?? null);
       return rowToSecret(q.secretGet.get(Number(lastInsertRowid)));
     },
 
@@ -333,7 +340,7 @@ export function createStore(db) {
       // Views from older versions (graph, needs) no longer exist.
       const views = Array.isArray(out.views) ? VIEW_IDS.filter((v) => out.views.includes(v)) : [];
       out.views = views.length ? views : [...VIEW_IDS];
-      out.city = cleanCity(out.city) || { ...DEFAULT_CITY };
+      out.city = cleanCity(out.city) || { ...VILLAGE };
       return out;
     },
 

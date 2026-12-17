@@ -6,7 +6,7 @@
 (function () {
   var L = window.WWLife = {};
 
-  L.KINDS = ['sunny', 'breezy', 'rain', 'snow', 'rainbow', 'fog', 'thunder'];
+  L.KINDS = ['sunny', 'breezy', 'rain', 'snow', 'rainbow', 'fog', 'thunder', 'xmas'];
 
   // light and fog for each kind; the scene eases from one to the next
   var LOOK = {
@@ -14,6 +14,8 @@
     breezy:  { sun: [0xFFF6E6, 0.8],  hemi: 0.55, fog: [0xECE6C9, 70, 170] },
     rain:    { sun: [0xDDE3EE, 0.35], hemi: 0.46, fog: [0xC7CDD6, 45, 140] },
     snow:    { sun: [0xF0F4FF, 0.55], hemi: 0.64, fog: [0xE8EDF3, 50, 150] },
+    // the Christmas village: snowing all night under a deep blue sky
+    xmas:    { sun: [0xDCE6FF, 0.62], hemi: 0.66, fog: [0x93A9D6, 55, 165] },
     rainbow: { sun: [0xFFF1DD, 0.85], hemi: 0.56, fog: [0xF3E3D3, 75, 180] },
     fog:     { sun: [0xF4F1EA, 0.4],  hemi: 0.62, fog: [0xEDEBE6, 16, 70] },
     thunder: { sun: [0xB9B6D6, 0.28], hemi: 0.38, fog: [0xA9A8C2, 40, 130] },
@@ -133,7 +135,8 @@
 
     // -------------------------------------------------------- weather
     var wx = new T.Group(); S.add(wx);
-    var kind = 'sunny', amt = {}; L.KINDS.forEach(function (k2) { amt[k2] = 0; });
+    var kind = (opts && LOOK[opts.weather]) ? opts.weather : 'sunny', amt = {}; L.KINDS.forEach(function (k2) { amt[k2] = 0; });
+    if (kind === 'xmas') amt.snow = 1; // the village is snowing from the first frame
     var sunC = ctx.sun.color.clone(), fogC = S.fog ? S.fog.color.clone() : null, want = new T.Color();
     var W = 14, H = 9; // a box around what the camera is looking at
 
@@ -186,7 +189,7 @@
 
     function particles(t, dt) {
       wx.position.set(ctx.target.x, 0, ctx.target.z);
-      L.KINDS.forEach(function (k2) { var on = k2 === kind || (k2 === 'rain' && kind === 'thunder'); amt[k2] += ((on ? 1 : 0) - amt[k2]) * Math.min(1, dt * 0.7); });
+      L.KINDS.forEach(function (k2) { var on = k2 === kind || (k2 === 'rain' && kind === 'thunder') || (k2 === 'snow' && kind === 'xmas'); amt[k2] += ((on ? 1 : 0) - amt[k2]) * Math.min(1, dt * 0.7); });
       var wind = kind === 'thunder' ? -0.5 : -0.2;
       if (amt.rain > 0.01) {
         for (var n = 0; n < RN; n++) {

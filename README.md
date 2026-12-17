@@ -9,6 +9,18 @@ A guest board for parties and meetups. Run it on your laptop for everyone on the
 - **`/hi`** is for phones. Join with a name, a neighbourhood (or postcode) and a spirit animal (66 to pick from), then **say something fun about you** and send **wishes**, as many as you like.
 - **`/hax0r`** is the admin page: edit or delete guests, delete individual lanterns, read and delete fun things (it shows who sent what), change display settings and the city, reset the event.
 
+### The Christmas village (this branch)
+
+A new party starts in a snowy Christmas village instead of a city, made for the UCLIC Christmas party. Switch to a real city from `/hax0r` settings.
+
+- **Spots, not neighbourhoods:** guests pick one of 14 places in the village (The Big Tree, Ice Rink, Hot Chocolate Hut…), each with a short line about the kind of person who'd stand there. Each has its own 3D landmark. The village also has pine forests, cottages, a toy train, the northern lights and Santa's sleigh flying over.
+- **Costumes:** guests choose a costume for their animal (Santa hat, antlers, Christmas jumper, halo…), worn on the big screen.
+- **Questions:** instead of "something fun about you", guests answer end-of-year questions (a resolution, the best bit of the year, a song that gets them dancing…). Each answer is shown under its question on their card, and the Cloud groups answers by question.
+- **The display:** it snows on every screen. The Map stays on a wide shot of the whole village, slowly circling, and zooms in only to greet new arrivals. It stays up three times as long as the other screens, and the line under the title shows live numbers (people, busiest spot, most popular costume, latest answer).
+- **"That's me":** someone who joins on a different phone or browser can type their name and pick up their own card instead of joining twice.
+
+The village lives in `public/js/village.js` (spots, costumes, questions) and `public/js/3d/ww-xmas.js` (the 3D scene). `npm run demo` fills it with sample guests.
+
 ### Your city
 
 The host picks the party's city when creating it (type-ahead over ~11,600 towns and cities of 50,000+ people, bundled in `public/data/cities.json`; or **Near me**, which picks the nearest big city from the browser's location, worked out in the browser). If the page is already allowed to use the location, the city is filled in on load. It can be changed later in `/hax0r`; parties from before cities, and laptops, default to London. Changing it reloads the display; guests placed in the old city drop off the map until they're edited.

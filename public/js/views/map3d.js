@@ -8,6 +8,7 @@ import { PALETTE, animalLabel } from '../animals.js';
 import { projector } from '../geo.js';
 import { DEFAULT_CITY, isLondon, distanceKm } from '../city.js';
 import { STAGE, PORTRAIT } from '../stage.js';
+import { isVillage, ZONES, zoneByName, costumeOf, costumePhrase, promptOf } from '../village.js';
 
 const RIVER = ['Richmond upon Thames', 'Kingston upon Thames', 'Hounslow', 'Hammersmith and Fulham', 'Wandsworth', 'Kensington and Chelsea', 'Westminster', 'Lambeth', 'City of London', 'Southwark', 'Tower Hamlets', 'Greenwich', 'Newham', 'Barking and Dagenham', 'Bexley', 'Havering', 'Lewisham'];
 const PAPER = ['#F2D3A8', '#EDB9A0', '#BFDCB0', '#B5CDE8', '#EFCB7E', '#D9B6DC', '#F5C7A3'];
@@ -31,6 +32,33 @@ const WEATHER = {
   thunder: ['Thunderstorms', 'rgba(45, 45, 85, 0.3)'],
 };
 const DEFAULT_SKY = ['sunny', 'breezy', 'rain', 'rainbow', 'snow', 'fog', 'thunder'];
+// The Christmas village: it always snows. The line under the title rotates
+// through what's actually happening in the room.
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+function villageLines(guests, secrets) {
+  const out = [];
+  if (guests.length) out.push(`${plural(guests.length, 'person', 'people')} here so far`);
+  const top = (key) => {
+    const n = new Map();
+    for (const g of guests) { const k = key(g); if (k) n.set(k, (n.get(k) || 0) + 1); }
+    return [...n.entries()].sort((a, b) => b[1] - a[1])[0];
+  };
+  const spot = top((g) => g.area);
+  if (spot && spot[1] > 1) out.push(`Busiest spot: ${spot[0]} (${spot[1]})`);
+  const cos = top((g) => g.costume);
+  if (cos && cos[1] > 1) out.push(`Most popular costume: ${costumePhrase(cos[0]).replace(/^an? /, '')}`);
+  if (secrets.length) out.push(plural(secrets.length, 'answer', 'answers') + ' so far');
+  const last = secrets[secrets.length - 1];
+  const by = last && guests.find((g) => g.id === last.aboutId);
+  if (by && promptOf(last.prompt)) out.push(`Latest answer: ${by.name}, ${promptOf(last.prompt).short.toLowerCase()}`);
+  return out.length ? out : ['Scan the code to join'];
+}
+const SNOWY = ['#FFFFFF', '#EEF4FC', '#E4EEFA', '#F7F0F4', '#EAF5F0', '#F2F6FF', '#E9EEF8'];
+// "the reindeer in a Santa hat"
+const who = (g) => {
+  const c = costumePhrase(g.costume);
+  return `the ${animalLabel(g.animal).toLowerCase()}${c ? ` in ${c}` : ''}`;
+};
 // Guests in the same district land within a few hundred metres of each other,
 // but an animal is over a kilometre wide on this map. Closer than CREW_KM, they
 // become a crew: they stand in a ring (GAP apart) and dance together.
@@ -84,7 +112,8 @@ function spread(gs) {
 const PINNED = new URLSearchParams(location.search).get('weather');
 
 export function createMapView(root, { geo, city = DEFAULT_CITY, scale, lowMemory, onInteract }) {
-  const london = isLondon(city);
+  const village = isVillage(city);
+  const london = !village && isLondon(city);
   const project = projector(city);
   const centre = london ? DEFAULT_CITY : city; // paper London is centred on Charing Cross
   const onMap = (g) => g.lat != null && distanceKm(centre, g) < ON_MAP_KM;
@@ -109,13 +138,13 @@ export function createMapView(root, { geo, city = DEFAULT_CITY, scale, lowMemory
   root.append(
     canvas, tint, pinsEl, leadSvg, card, flashEl,
     h('header.mz-top',
-      h('div.paper-plate', titleEl, h('p', `the zoo has come to ${city.name}`), wxEl),
+      h('div.paper-plate', titleEl, h('p', village ? 'A Winter Wonderland' : `the zoo has come to ${city.name}`), wxEl),
       h('div.mz-stats',
-        h('div.paper-stat', guestStat, h('span', 'animals in town')),
-        h('div.paper-stat', factStat, h('span', 'fun things said'))),
+        h('div.paper-stat', guestStat, h('span', village ? 'here so far' : 'animals in town')),
+        h('div.paper-stat', factStat, h('span', village ? 'answers' : 'fun things said'))),
     ),
     h('div.mz-zoom', zoomBtn('Zoom in', 0.7, '+'), zoomBtn('Zoom out', 1 / 0.7, '−')),
-    h('p.mz-note', 'Every animal is a guest. Tap one · drag to turn · pinch or scroll to zoom · two fingers to move'),
+    h('p.mz-note', village ? 'Every animal is someone here. Find yours.' : 'Every animal is a guest. Tap one · drag to turn · pinch or scroll to zoom · two fingers to move'),
   );
 
   let guests = []; // guests on the map, in marker order
@@ -155,10 +184,21 @@ export function createMapView(root, { geo, city = DEFAULT_CITY, scale, lowMemory
     const ranked = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
     const order = [...ranked, ...DEFAULT_SKY.filter((k) => !ranked.includes(k))];
     const kind = WEATHER[PINNED] ? PINNED : order[(order.indexOf(lastKind) + 1) % order.length];
-    setWeather(kind, counts[kind] || 0);
+    setWeather(kind, village ? secrets.length : counts[kind] || 0);
   }
 
+  let xmasAt = -1;
   function setWeather(kind, n) {
+    if (village) {
+      lastKind = 'xmas';
+      weatherAt = Date.now();
+      life?.setWeather('xmas');
+      const lines = villageLines(guests, secrets);
+      xmasAt = (xmasAt + 1) % lines.length;
+      tint.style.backgroundColor = 'rgba(40, 60, 120, 0.06)';
+      wxEl.textContent = `❄ ${lines[xmasAt]}`;
+      return;
+    }
     lastKind = kind;
     weatherAt = Date.now();
     life?.setWeather(kind);
@@ -177,7 +217,17 @@ export function createMapView(root, { geo, city = DEFAULT_CITY, scale, lowMemory
     map = window.WWMap(canvas, {
       boroughs: geo.boroughs,
       thames: geo.thames,
-      theme: {
+      theme: village ? {
+        fog: 0x93A9D6, fogNear: 55, fogFar: 165, ground: 0xE9F0FA,
+        heights: (bi) => 0.3 + ((bi * 37) % 4) * 0.07, bevel: 0, inset: 0.985,
+        bor: SNOWY,
+        borColor: (bi) => SNOWY[(bi * 3) % SNOWY.length],
+        borMat: (T, c) => new T.MeshLambertMaterial({ color: new T.Color(c) }),
+        edge: 0xBFD3EA, edgeOp: 1,
+        riverMat: (T) => new T.MeshLambertMaterial({ color: 0xBFE6FF, side: T.DoubleSide }), riverW: 0.32,
+        shadowBounds: 24, shadowSize: lowMemory?.() ? 2048 : 4096,
+        hemi: [0xDCE8FF, 0x8C9CC0, 0.66], sun: [0xDCE6FF, 0.62],
+      } : {
         fog: 0xF1E0C6, fogNear: 70, fogFar: 170, ground: 0xEAD7BA,
         heights: (bi, n) => (london && RIVER.includes(n) ? 0.6 : 0.3 + ((bi * 37) % 4) * 0.075), bevel: 0, inset: 0.99,
         bor: PAPER,
@@ -191,16 +241,20 @@ export function createMapView(root, { geo, city = DEFAULT_CITY, scale, lowMemory
       },
       // upright on a phone, the city is a tall view: look down more steeply,
       // from further back, and keep the animal in focus above the card
-      cam: PORTRAIT
+      // the village: a slow circle round the whole thing, so it never sits still
+      cam: village ? { ...(PORTRAIT ? { wide: { r: 46, phi: 0.6 }, focus: { r: 22, phi: 0.72, side: 0, lift: 0.5 } } : { wide: { r: 38, phi: 0.74 }, focus: { r: 16, phi: 0.9, side: 3.2, lift: 0.5 } }), spin: 0.03, swayAmt: 0 } : PORTRAIT
         ? { wide: { r: 46, phi: 0.6, tx: london ? 1.0 : 0, tz: london ? -0.8 : 0 }, focus: { r: 22, phi: 0.72, side: 0, lift: 0.5 } }
-        : { wide: { r: 23, phi: 0.82, tx: london ? 1.0 : 0, tz: london ? -0.8 : 0 }, focus: { r: 14, phi: 0.9, side: 3.2, lift: 0.5 } },
+        : { wide: { r: village ? 25 : 23, phi: 0.82, tx: london ? 1.0 : 0, tz: london ? -0.8 : 0 }, focus: { r: 14, phi: 0.9, side: 3.2, lift: 0.5 } },
+
       labelScale: PORTRAIT ? 34 : 24,
       width: STAGE.w,
       height: STAGE.h,
       marker: (ctx, g, i, at, delay) => Z3.marker(ctx, g, i, at, g.c1, { delay }),
       extras: (ctx) => {
-        const town = Z.city(ctx, { traffic: () => true, clouds: () => true, london });
-        life = window.WWLife ? window.WWLife.create(ctx, { onFlash }) : null;
+        const town = village && window.WWXmas
+          ? window.WWXmas.village(ctx, { zones: ZONES })
+          : Z.city(ctx, { traffic: () => true, clouds: () => true, london });
+        life = window.WWLife ? window.WWLife.create(ctx, { onFlash, weather: village ? 'xmas' : undefined }) : null;
         return { update: (t, dt, f) => { town.update?.(t, dt, f); life?.update(t, dt, f); } };
       },
       input: root,
@@ -221,7 +275,7 @@ export function createMapView(root, { geo, city = DEFAULT_CITY, scale, lowMemory
   }
 
   function renderPins() {
-    pinEls = guests.map((g) => h('div.mz-pin', { style: { opacity: 0 } }, g.name, h('small', animalLabel(g.animal))));
+    pinEls = guests.map((g) => h('div.mz-pin', { style: { opacity: 0 } }, g.name, h('small', [costumeOf(g.costume)?.emoji, animalLabel(g.animal)].filter(Boolean).join(' '))));
     pinsEl.replaceChildren(...pinEls);
   }
 
@@ -231,18 +285,24 @@ export function createMapView(root, { geo, city = DEFAULT_CITY, scale, lowMemory
     if (!g) return;
     const facts = secrets.filter((s) => s.aboutId === g.id);
     const shown = facts.slice(-MAX_FACTS).reverse();
+    const zone = village && zoneByName(g.area);
     card.replaceChildren(
-      h('span.mz-kind', [g.code, g.area].filter(Boolean).join(' · ') || city.name),
-      h('h2', `${g.name}, the ${animalLabel(g.animal).toLowerCase()}`),
-      h('p.mz-sub', facts.length === 0 ? 'Hasn’t said anything fun yet' : facts.length === 1 ? 'Something fun about them' : `${facts.length} fun things about them`),
+      h('span.mz-kind', zone ? `${zone.emoji} ${zone.name}` : [g.code, g.area].filter(Boolean).join(' · ') || city.name),
+      h('h2', `${g.name}, ${village ? who(g) : `the ${animalLabel(g.animal).toLowerCase()}`}`),
+      village
+        ? h('p.mz-sub', facts.length === 0 ? 'No answers yet' : plural(facts.length, 'answer', 'answers'))
+        : h('p.mz-sub', facts.length === 0 ? 'Hasn’t said anything fun yet' : facts.length === 1 ? 'Something fun about them' : `${facts.length} fun things about them`),
       ...(shown.length
-        ? shown.map((f) => h('p.mz-fact', h('q', f.text), f.by === 'friend' ? h('small', 'Overheard by a friend') : null))
-        : [h('p.mz-fact.empty', h('q', 'Say something fun about you, from your phone.'))]),
+        ? shown.map((f) => h('p.mz-fact', promptOf(f.prompt) ? h('small.mz-q', promptOf(f.prompt).q.replace(/:$/, '')) : null, h('q', f.text), f.by === 'friend' && !village ? h('small', 'Overheard by a friend') : null))
+        : [h('p.mz-fact.empty', h('q', village ? 'Nothing yet. Answer a question on your phone.' : 'Say something fun about you, from your phone.'))]),
     );
   }
 
   function step() {
-    if (!visible || Date.now() - touched < HOLD_MS || !guests.length) return;
+    if (!visible || Date.now() - touched < (village ? 8000 : HOLD_MS) || !guests.length) return;
+    // The village stays on the wide view: zoom in only to greet someone new,
+    // then pull back out.
+    if (village) { if (focus >= 0) setFocus(-1); return; }
     // stay on a person long enough to read what's on their card
     const g = guests[focus];
     const dwell = g && secrets.some((x) => x.aboutId === g.id) ? READ_MS : 0;
@@ -263,7 +323,7 @@ export function createMapView(root, { geo, city = DEFAULT_CITY, scale, lowMemory
         .filter(onMap)
         .map((g) => {
           const [x, y] = project(g.lat, g.lng);
-          return { ...g, ...g.avatar, x, y, c1: PALETTE[g.avatar.color][0], code: g.outcode, key: `${g.id}:${g.avatar.animal}:${g.avatar.color}` };
+          return { ...g, ...g.avatar, x, y, c1: PALETTE[g.avatar.color][0], code: g.outcode, key: `${g.id}:${g.avatar.animal}:${g.avatar.color}:${g.avatar.costume || ''}` };
         });
       spread(guests);
       secrets = s;
@@ -299,9 +359,9 @@ export function createMapView(root, { geo, city = DEFAULT_CITY, scale, lowMemory
       map?.resume();
       if (!lastKind || Date.now() - weatherAt > WEATHER_MS) nextWeather();
       clearInterval(weatherTimer);
-      weatherTimer = setInterval(nextWeather, WEATHER_MS);
+      weatherTimer = setInterval(nextWeather, village ? 12000 : WEATHER_MS);
       clearInterval(tour);
-      tour = setInterval(step, TOUR_MS);
+      tour = setInterval(step, village ? 2000 : TOUR_MS);
     },
 
     hide() {

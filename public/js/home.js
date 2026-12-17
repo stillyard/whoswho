@@ -11,7 +11,8 @@ import { createMapView } from './views/map3d.js';
 import { createCloudView } from './views/cloud3d.js';
 import { createWishesView } from './views/wishes.js';
 import { isLondon } from './city.js';
-import { genCity } from './3d/gen-city.js';
+import { genCity, genVillage } from './3d/gen-city.js';
+import { isVillage, ZONES, costumeOf, costumePhrase } from './village.js';
 import { STAGE, PORTRAIT, flipped } from './stage.js';
 
 const LABELS = { map: 'The Map', cloud: 'The Cloud', wishes: 'Wishes' };
@@ -105,7 +106,8 @@ function nextId(dir) {
 function activate(id) {
   const prev = current;
   current = id;
-  duration = settings.rotateSeconds * 1000;
+  // The Map is the main event: it stays up three times as long as the others.
+  duration = settings.rotateSeconds * 1000 * (id === 'map' ? 3 : 1);
   startedAt = performance.now();
   if (pausedAt != null) pausedAt = startedAt;
   if (prev !== id) {
@@ -216,7 +218,11 @@ async function onGuests(e) {
   const g = e?.guest;
   if (!g) return;
   if (e.type === 'created') {
-    toast(sticker(g.avatar.animal, 128), h('div', h('small', 'Welcome to the zoo!'), h('b', `${g.name}, the ${animalLabel(g.avatar.animal).toLowerCase()}`)));
+    const xm = document.body.classList.contains('xmas');
+    const c = costumeOf(g.avatar.costume);
+    toast(sticker(g.avatar.animal, 128), xm
+      ? h('div', h('small', `${c ? `${c.emoji} ` : ''}Just arrived${g.area ? ` at ${g.area}` : ''}`), h('b', `${g.name}, the ${animalLabel(g.avatar.animal).toLowerCase()}${costumePhrase(g.avatar.costume) ? ` in ${costumePhrase(g.avatar.costume)}` : ''}`))
+      : h('div', h('small', 'Welcome to the zoo!'), h('b', `${g.name}, the ${animalLabel(g.avatar.animal).toLowerCase()}`)));
     if (g.lat != null && jumpTo('map')) views.map.highlight(g.id);
   }
 }
@@ -240,6 +246,10 @@ async function onSecrets(e) {
     await refresh('guests');
     pushState();
     who =state.guests.find((g) => g.id === e.secret.aboutId);
+  }
+  if (document.body.classList.contains('xmas')) { // answers don't pull the camera in: the map stays wide
+    if (current === 'cloud') views.cloud.highlight(e.secret);
+    return;
   }
   if (who?.lat != null && settings.views.includes('map') && (jumpTo('map') || current === 'map')) views.map.highlight(who.id);
   else if (jumpTo('cloud') || current === 'cloud') views.cloud.highlight(e.secret);
@@ -320,12 +330,23 @@ async function boot() {
   let geo;
   try {
     const { city } = await api('GET', '/api/settings');
-    geo = isLondon(city) ? await fetch('/data/london-3d.json').then((r) => r.json()) : genCity(city);
+    geo = isVillage(city) ? genVillage(ZONES) : isLondon(city) ? await fetch('/data/london-3d.json').then((r) => r.json()) : genCity(city);
     builtFor = city;
+    if (isVillage(city)) {
+      document.body.classList.add('xmas');
+      startSnow();
+      Object.assign(QR_COPY, {
+        map: ['Join the village', 'Scan to pick a costume'],
+        cloud: ['Answer a question', 'Scan to answer'],
+        wishes: ['Send a wish for 2027', 'Scan to send a wish'],
+        splash: ['Join the village', 'Scan to pick a costume'],
+      });
+      $('#splash-msg').innerHTML = 'The village lights up when<br>the first person arrives.';
+    }
     views = {
       map: createMapView(sections.map, { geo, city, scale: renderScale, lowMemory: small, onInteract: () => restartTimer('map') }),
-      cloud: createCloudView(sections.cloud, { geo, scale: renderScale, onInteract: () => restartTimer('cloud') }),
-      wishes: createWishesView(sections.wishes, { onInteract: () => restartTimer('wishes') }),
+      cloud: createCloudView(sections.cloud, { geo, xmas: isVillage(city), scale: renderScale, onInteract: () => restartTimer('cloud') }),
+      wishes: createWishesView(sections.wishes, { xmas: isVillage(city), onInteract: () => restartTimer('wishes') }),
     };
     await resync();
     // Warm up both 3D scenes now, so the first jump to a new guest or
@@ -352,4 +373,46 @@ async function boot() {
   });
   setInterval(() => loadInfo().catch(() => {}), 5 * 60_000);
 }
+// The display runs unattended: ask the browser to keep the screen on while
+// this page is showing (the lock drops when the tab is hidden, so take it
+// again when it comes back).
+// Snow falling over the whole screen, in front of every view.
+let snowOn = false;
+function startSnow() {
+  if (snowOn) return;
+  snowOn = true;
+  const c = document.createElement('canvas');
+  c.className = 'snowfall';
+  document.body.append(c);
+  const g = c.getContext('2d');
+  let W = 0, H = 0;
+  const size = () => { W = c.width = innerWidth; H = c.height = innerHeight; };
+  size(); addEventListener('resize', size);
+  const flakes = Array.from({ length: 170 }, () => ({
+    x: Math.random(), y: Math.random(), r: 1 + Math.random() * 3.2,
+    v: 0.02 + Math.random() * 0.05, w: Math.random() * 6.28, a: 0.45 + Math.random() * 0.5,
+  }));
+  let last = performance.now();
+  const tick = (now) => {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    g.clearRect(0, 0, W, H);
+    for (const f of flakes) {
+      f.y += f.v * dt * (0.6 + f.r / 4);
+      f.w += dt * 0.8;
+      if (f.y > 1.02) { f.y = -0.02; f.x = Math.random(); }
+      const x = (f.x + Math.sin(f.w) * 0.012) * W, y = f.y * H;
+      g.globalAlpha = f.a;
+      g.beginPath(); g.arc(x, y, f.r, 0, 6.283); g.fillStyle = '#fff'; g.fill();
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+async function keepAwake() {
+  try { if (document.visibilityState === 'visible') await navigator.wakeLock?.request('screen'); } catch { /* not allowed: caffeinate still works */ }
+}
+document.addEventListener('visibilitychange', keepAwake);
+keepAwake();
+
 boot();
